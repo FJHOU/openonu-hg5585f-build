@@ -80,6 +80,18 @@ jobs:
             sed -i 's/download-ci-llvm=true/download-ci-llvm=if-unchanged/g' feeds/packages/lang/rust/Makefile
           fi
 
+      - name: 让 usblp 模块可选（airoha 无 printer-support feature）
+        working-directory: openonu
+        run: |
+          f=package/kernel/linux/modules/usb.mk
+          if grep -q 'DEPENDS:=printer-support' "$f"; then
+            sed -i 's/DEPENDS:=printer-support/DEPENDS:=+kmod-usb-core/' "$f"
+            echo "kmod-usb-printer 依赖已从 printer-support 改为 +kmod-usb-core"
+          else
+            echo "::warning::usb.mk 里没有 DEPENDS:=printer-support，上游可能改了写法"
+          fi
+          grep -A3 'define KernelPackage/usb-printer' "$f"
+
       - name: 载入 Maofan 主题/仪表盘源码
         working-directory: openonu
         run: |
@@ -121,9 +133,12 @@ jobs:
           grep -q '^CONFIG_TARGET_PER_DEVICE_ROOTFS=y$' .config \
             || { echo "::error::没有开启 PER_DEVICE_ROOTFS"; exit 1; }
 
+          grep -q '^CONFIG_PACKAGE_kmod-usb-printer=y$' .config \
+            || { echo "::error::kmod-usb-printer 没选上，USB 打印会缺 usblp"; exit 1; }
+
           for k in CONFIG_PACKAGE_luci-theme-maofan CONFIG_PACKAGE_luci-app-maofan \
                    CONFIG_PACKAGE_maofan-data CONFIG_PACKAGE_p910nd \
-                   CONFIG_PACKAGE_kmod-usb-printer CONFIG_PACKAGE_luci-app-p910nd \
+                   CONFIG_PACKAGE_luci-app-p910nd \
                    CONFIG_PACKAGE_dnsmasq-full \
                    CONFIG_PACKAGE_luci-app-pon CONFIG_PACKAGE_luci-app-airoha-npu \
                    CONFIG_PACKAGE_airoha-pon-debug CONFIG_PACKAGE_smartdns \
@@ -153,8 +168,11 @@ jobs:
       - name: 收集产物
         run: |
           mkdir -p out
+          echo "--- bin/targets/airoha/an7581 ---"
+          ls -lh openonu/bin/targets/airoha/an7581 || true
+          # 产物名由 DEVICE_VENDOR/DEVICE_MODEL 拼出，大小写不固定，别再按 hg5585f 过滤（上次就栽在这）
           find openonu/bin/targets/airoha/an7581 -maxdepth 1 -type f \
-            \( -name '*hg5585f*.itb' -o -name '*.manifest' \) -exec cp {} out/ \;
+            \( -name '*.itb' -o -name '*.manifest' -o -name 'profiles.json' \) -exec cp {} out/ \;
           ls -lh out
           test -n "$(ls out/*.itb 2>/dev/null)" || { echo "::error::没有产出 .itb 固件"; exit 1; }
           (cd out && sha256sum * > sha256sums.txt)
