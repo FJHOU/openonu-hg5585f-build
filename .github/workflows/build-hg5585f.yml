@@ -122,7 +122,9 @@ jobs:
             || { echo "::error::没有开启 PER_DEVICE_ROOTFS"; exit 1; }
 
           for k in CONFIG_PACKAGE_luci-theme-maofan CONFIG_PACKAGE_luci-app-maofan \
-                   CONFIG_PACKAGE_maofan-data CONFIG_PACKAGE_dnsmasq-full \
+                   CONFIG_PACKAGE_maofan-data CONFIG_PACKAGE_p910nd \
+                   CONFIG_PACKAGE_kmod-usb-printer CONFIG_PACKAGE_luci-app-p910nd \
+                   CONFIG_PACKAGE_dnsmasq-full \
                    CONFIG_PACKAGE_luci-app-pon CONFIG_PACKAGE_luci-app-airoha-npu \
                    CONFIG_PACKAGE_airoha-pon-debug CONFIG_PACKAGE_smartdns \
                    CONFIG_PACKAGE_omcproxy CONFIG_PACKAGE_msd_lite \
@@ -170,6 +172,7 @@ jobs:
             - fiberhome_hg5585f-ct —— 电信版（CT）：2.5G 口走外置 GPY211C PHY（含 kmod-phy-maxlinear）
             产物：*-squashfs-sysupgrade.itb（升级用）、*-recovery.itb（initramfs 恢复/试跑用）
             主题：Maofan（luci-theme-maofan / luci-app-maofan / maofan-data / maofan-stun）
+            USB 打印：kmod-usb-printer + p910nd + luci-app-p910nd（raw 9100，插上自动识别）
             配置：configs/hg5585f.config（精简：无 dae/honk/tailscale/wireguard/存储挂载/geo）
             刷机前务必备份原厂 factory / calibration 分区，并核 sha256sums.txt。
           files: out/*
