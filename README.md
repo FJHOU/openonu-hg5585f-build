@@ -42,6 +42,8 @@ push 到 `master` 也会自动触发（只改 README 不触发）。
 | 产物 | 全部 17 机型的 itb/bin | 只留 HG5585F 的 itb + manifest |
 | 校验 | 17 个产物断言 | 断言"启用机型数=2"且必须是 cu / ct |
 | 主题 | `luci-theme-openonu` | `luci-theme-maofan` + 仪表盘三件套（源码现 clone） |
+| USB 打印 | 无 | `kmod-usb-printer`（依赖经 sed 修补）+ `p910nd` |
+| 产物收集 | `-name '*.itb'` | 同上游写法（不按机型名过滤：`DEVICE_VENDOR/DEVICE_MODEL` 拼出来的文件名大小写不固定） |
 | 代理/存储 | 带 dae + honk + tailscale + samba4 + 存储挂载 | 全部去掉，精简 |
 
 ## 主题：Maofan（毛帆）
@@ -76,6 +78,8 @@ HG5585F 有两个 USB 口（丝印 `USB1` 是 USB2.0 口，`USB2` 是 USB3.0 口
 | `usbutils` | `lsusb`，确认打印机是否被识别 |
 
 插上打印机后 hotplug 脚本会自动读 `ieee1284_id`（厂商/型号/命令集），把 `device`、`enabled=1`、`bidirectional`、mDNS 广播都写进 `/etc/config/p910nd`，一般不需要手动配。要在页面上核对一遍：设备 `/dev/usb/lp0`、端口 `9100`、已启用。
+
+> `kmod-usb-printer` 这一条有个坑：OpenWrt main 的 `package/kernel/linux/modules/usb.mk` 里写的是 `DEPENDS:=printer-support`，而 airoha target 并没有声明 `printer-support` 这个 feature，导致 `make defconfig` 会把这个 kmod 直接丢掉。所以 workflow 在 clone 完成后会 `sed` 把该依赖改成 `+kmod-usb-core`，并把 `CONFIG_PACKAGE_kmod-usb-printer=y` 做成硬校验（没选上就立刻失败，不浪费时间编译）。
 
 Windows 加打印机：**添加打印机 → 我需要的打印机不在列表中 → 通过 TCP/IP 添加 → 地址填路由器 IP → 设备类型选「标准 TCP/IP 端口」→ 端口 9100**，驱动用打印机厂商原厂驱动（M7400 Pro 这类 GDI/主机型打印机的光栅化在 PC 端完成，raw 透传即可，路由器不用装 CUPS）。
 
