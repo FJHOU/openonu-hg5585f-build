@@ -52,7 +52,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: openonu/.ccache
-          key: ccache-${{ runner.os }}-an7581-${{ hashFiles('configs/hg5585f.config') }}
+          key: ccache-${{ runner.os }}-an7581-v2
           restore-keys: |
             ccache-${{ runner.os }}-an7581-
             ccache-${{ runner.os }}-
@@ -133,6 +133,13 @@ jobs:
           grep -q '^CONFIG_TARGET_PER_DEVICE_ROOTFS=y$' .config \
             || { echo "::error::没有开启 PER_DEVICE_ROOTFS"; exit 1; }
 
+          # Rust 包（airoha-ponctl 等）靠 host cargo；没预编译工具链就会
+          # 依赖不存在的 rust/host，编译到 1h 后以 Error 127 挂掉。
+          grep -q '^CONFIG_USE_RUST_TOOLCHAIN=y$' .config \
+            || { echo "::error::CONFIG_USE_RUST_TOOLCHAIN 没生效，cargo 会缺"; exit 1; }
+          grep -q '^CONFIG_RUST_TOOLCHAIN_PREBUILT=y$' .config \
+            || { echo "::error::不是预编译 Rust 工具链，会去编 rust/host"; exit 1; }
+
           grep -q '^CONFIG_PACKAGE_kmod-usb-printer=y$' .config \
             || { echo "::error::kmod-usb-printer 没选上，USB 打印会缺 usblp"; exit 1; }
 
@@ -158,7 +165,11 @@ jobs:
 
       - name: 编译
         working-directory: openonu
-        run: env -u CI -u GITHUB_ACTIONS make -j$(nproc) V=s 2>&1 | tee build.log
+        run: |
+          # pipefail：make 一失败就让本步骤红掉；否则错误被 tee 吞掉，只在最后
+          # “收集产物”报个看不出原因的红叉（上次就这样白等 1 小时 48 分）。
+          set -o pipefail
+          env -u CI -u GITHUB_ACTIONS make -j$(nproc) 2>&1 | tee build.log
 
       - name: ccache 统计
         if: always()
