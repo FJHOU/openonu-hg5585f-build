@@ -64,6 +64,27 @@ cp -r /tmp/maofan/packages/{luci-theme-maofan,luci-app-maofan,maofan-data,maofan
 
 `luci-theme-bootstrap` 保留在固件里做回退，其他主题（含 `luci-theme-openonu`）都不装。`packages/maofan-screen`（点阵屏）与 `luci-app-device-gateway` 没编。
 
+## USB 打印（p910nd，raw 9100）
+
+HG5585F 有两个 USB 口（丝印 `USB1` 是 USB2.0 口，`USB2` 是 USB3.0 口），公共 dtsi 里 `&usb0`/`&usb1` 都默认启用，主机侧 `kmod-usb3` 由设备包 `DEVICE_PACKAGES` 带入，所以再做 print server 只需加这三个包：
+
+| 包 | 作用 |
+| --- | --- |
+| `kmod-usb-printer` | `usblp` 驱动，提供 `/dev/usb/lp0`（`/dev/usb/lpX`） |
+| `p910nd` | raw 打印守护进程，默认 TCP **9100**，带 hotplug 脚本 |
+| `luci-app-p910nd` | LuCI「服务 → USB 打印服务器」页面 |
+| `usbutils` | `lsusb`，确认打印机是否被识别 |
+
+插上打印机后 hotplug 脚本会自动读 `ieee1284_id`（厂商/型号/命令集），把 `device`、`enabled=1`、`bidirectional`、mDNS 广播都写进 `/etc/config/p910nd`，一般不需要手动配。要在页面上核对一遍：设备 `/dev/usb/lp0`、端口 `9100`、已启用。
+
+Windows 加打印机：**添加打印机 → 我需要的打印机不在列表中 → 通过 TCP/IP 添加 → 地址填路由器 IP → 设备类型选「标准 TCP/IP 端口」→ 端口 9100**，驱动用打印机厂商原厂驱动（M7400 Pro 这类 GDI/主机型打印机的光栅化在 PC 端完成，raw 透传即可，路由器不用装 CUPS）。
+
+只给 `192.168.1.0/24` 用：
+- `/etc/config/p910nd` 里可以加 `option bind 192.168.1.1`，只在这个地址上监听；
+- 再加一条防火墙通信规则，限制源 `192.168.1.0/24`、目标 `9100/tcp`，其余网段丢弃。
+
+少数老打印机（HP LJ 1018/1020 那类）需要在插上时灌固件 blob，把 blob 按 `厂商_型号_vid_pid.bin` 命名放到 `/opt/p910nd_drivers/`，hotplug 会自动 `cat` 进 `lp0`；该目录已自动写进 `/etc/sysupgrade.conf` 保留。
+
 ## 配置里装了什么
 
 - **PON/NPU 原生栈**：`luci-app-pon`、`airoha-pon-debug`、`luci-app-airoha-npu`（含 `/dev/mem` + busybox devmem，读 FE/PLL 状态）
@@ -71,6 +92,7 @@ cp -r /tmp/maofan/packages/{luci-theme-maofan,luci-app-maofan,maofan-data,maofan
 - **IPTV 无盒方案**：`omcproxy` + `msd_lite` + `luci-app-iptv`
 - **转发**：FullCone、`kmod-nf-conntrack-bridge`、nft flowtable 硬件 offload、BBR、CAKE
 - **维护工具**：`kmod-mtd-rw`、`ubi-utils`/`nand-utils`/`mtd-utils`、`i2c-tools`、`mdio-tools`、`ip-full`、`ethtool`、`iperf3`、`tcpdump-mini`、`zram-swap`
+- **USB 打印**：`kmod-usb-printer` + `p910nd` + `luci-app-p910nd` + `usbutils`（raw 9100，插上自动识别）
 - **主题/中文**：Maofan 四件套、`luci-ssl`、zh_Hans
 - Wi-Fi（MT7916D）由设备包 `DEVICE_PACKAGES` 带入（`kmod-mt7915e`/`kmod-mt7916-firmware`/`wpad-openssl`），不在 config 里重复写
 
