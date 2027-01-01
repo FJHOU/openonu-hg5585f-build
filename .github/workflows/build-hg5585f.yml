@@ -80,6 +80,18 @@ jobs:
             sed -i 's/download-ci-llvm=true/download-ci-llvm=if-unchanged/g' feeds/packages/lang/rust/Makefile
           fi
 
+      - name: 载入 Maofan 主题/仪表盘源码
+        working-directory: openonu
+        run: |
+          # 第三方主题不在 feeds 里，直接把 packages/ 下的包拷进源码树
+          git clone --depth 1 https://github.com/huladabang/luci-theme-maofan.git /tmp/maofan
+          mkdir -p package/maofan
+          for p in luci-theme-maofan luci-app-maofan maofan-data maofan-stun; do
+            cp -r "/tmp/maofan/packages/$p" package/maofan/
+            test -f "package/maofan/$p/Makefile" || { echo "::error::$p 没有 Makefile"; exit 1; }
+          done
+          ls -1 package/maofan
+
       - name: 生成 .config 并校验机型
         run: |
           # AN7581 走 UBI FIT(.itb)，去掉会触发 U-Boot/TFA 交叉编译的 ARTIFACT 行
@@ -97,10 +109,10 @@ jobs:
           n=$(grep -c '^CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_.*=y$' .config || true)
           echo "启用机型数：$n"
           if [ "$n" != "2" ]; then
-            echo "::error::启用机型数为 $n，应为 2（cu / cu-usb-sfp）"
+            echo "::error::启用机型数为 $n，应为 2（cu / ct）"
             exit 1
           fi
-          for d in fiberhome_hg5585f-cu fiberhome_hg5585f-cu-usb-sfp; do
+          for d in fiberhome_hg5585f-cu fiberhome_hg5585f-ct; do
             grep -q "^CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_${d}=y$" .config \
               || { echo "::error::没有选中 $d"; exit 1; }
           done
@@ -109,7 +121,8 @@ jobs:
           grep -q '^CONFIG_TARGET_PER_DEVICE_ROOTFS=y$' .config \
             || { echo "::error::没有开启 PER_DEVICE_ROOTFS"; exit 1; }
 
-          for k in CONFIG_PACKAGE_luci-theme-openonu CONFIG_PACKAGE_dnsmasq-full \
+          for k in CONFIG_PACKAGE_luci-theme-maofan CONFIG_PACKAGE_luci-app-maofan \
+                   CONFIG_PACKAGE_maofan-data CONFIG_PACKAGE_dnsmasq-full \
                    CONFIG_PACKAGE_luci-app-pon CONFIG_PACKAGE_luci-app-airoha-npu \
                    CONFIG_PACKAGE_airoha-pon-debug CONFIG_PACKAGE_smartdns \
                    CONFIG_PACKAGE_omcproxy CONFIG_PACKAGE_msd_lite \
@@ -153,9 +166,10 @@ jobs:
             上游：OpenONU/OpenONU@${{ steps.src.outputs.head }}
             目标：airoha/an7581（Airoha AN7581 / en7581）
             机型：
-            - fiberhome_hg5585f-cu —— 标准版（2.5G + 千兆口）
-            - fiberhome_hg5585f-cu-usb-sfp —— 带 10G SFP+ 与 USB3 的版本（多出 lan5/lan6）
+            - fiberhome_hg5585f-cu —— 联通版（CU）：四口走内部 GSW PHY
+            - fiberhome_hg5585f-ct —— 电信版（CT）：2.5G 口走外置 GPY211C PHY（含 kmod-phy-maxlinear）
             产物：*-squashfs-sysupgrade.itb（升级用）、*-recovery.itb（initramfs 恢复/试跑用）
+            主题：Maofan（luci-theme-maofan / luci-app-maofan / maofan-data / maofan-stun）
             配置：configs/hg5585f.config（精简：无 dae/honk/tailscale/wireguard/存储挂载/geo）
             刷机前务必备份原厂 factory / calibration 分区，并核 sha256sums.txt。
           files: out/*
